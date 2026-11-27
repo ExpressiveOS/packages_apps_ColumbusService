@@ -145,4 +145,14 @@
     <!-- Toast -->
     <string name="gesture_detected">Quick Tap detected!</string>
 
+    <string name="launch_shortcut_settings_title"><xliff:g id="app_name" example="Camera">%1$s</xliff:g> shortcuts</string>
+    <string name="picker_search_apps_hint">Search apps</string>
+    <string name="picker_search_shortcuts_hint">Search shortcuts</string>
+    <string name="picker_search_clear">Clear search</string>
+    <string name="picker_loading_apps">Loading apps…</string>
+    <string name="picker_loading_shortcuts">Loading shortcuts…</string>
+    <string name="picker_empty_apps">No launchable apps found</string>
+    <string name="picker_empty_shortcuts">No shortcuts available for this app</string>
+    <string name="picker_empty_search">No results for “<xliff:g id="query" example="Camera">%1$s</xliff:g>”</string>
+
 </resources>

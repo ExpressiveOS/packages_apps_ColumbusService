@@ -36,7 +36,7 @@ class ToggleTileService : TileService(), SharedPreferences.OnSharedPreferenceCha
     override fun onClick() {
         val prefs = prefs ?: return
         val newState = !prefs.getEnabled(this)
-        prefs.edit().putBoolean(getString(R.string.pref_key_enabled), newState).commit()
+        prefs.edit().putBoolean(getString(R.string.pref_key_enabled), newState).apply()
         update(newState)
     }
 

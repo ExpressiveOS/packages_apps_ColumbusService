@@ -13,7 +13,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.LauncherApps
-import android.media.AudioAttributes
+import android.os.VibrationAttributes
 import android.os.Bundle
 import android.os.UserHandle
 import android.os.VibrationEffect
@@ -146,8 +146,12 @@ class SettingsFragment :
             keyEnabled -> {
                 updateEnabled()
                 updateActionState()
+                updateAllowScreenOff()
             }
-            keyAction -> updateActionState()
+            keyAction -> {
+                updateActionState()
+                updateAllowScreenOff()
+            }
             keySensitivity -> updateSensitivity()
             keyAllowScreenOff -> updateAllowScreenOff()
             keyHapticIntensity -> updateHapticIntensity()
@@ -346,9 +350,10 @@ class SettingsFragment :
     private fun updateAllowScreenOff() {
         val prefs = prefs ?: return
         prefAllowScreenOff?.apply {
+            val masterEnabled = prefs.getEnabled(_context)
             val screenForced =
                 prefs.getBoolean(getString(R.string.pref_key_allow_screen_off_action_forced), false)
-            setEnabled(!screenForced)
+            setEnabled(masterEnabled && !screenForced)
             if (screenForced) {
                 setSummary(getString(R.string.setting_screen_off_blocked_summary))
                 setPersistent(false)
@@ -384,7 +389,7 @@ class SettingsFragment :
                         2 -> EFFECT_HEAVY_CLICK
                         else -> EFFECT_HEAVY_CLICK
                     }
-                vibrator?.vibrate(vibDoubleTap, sonicAudioAttr)
+                vibrator?.vibrate(vibDoubleTap, touchVibrationAttr)
             }
         }
     }
@@ -392,10 +397,9 @@ class SettingsFragment :
     companion object {
         // Vibration effects from HapticFeedbackConstants
         // Duplicated because we can't use performHapticFeedback in a background service
-        private val sonicAudioAttr: AudioAttributes =
-            AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .setUsage(AudioAttributes.USAGE_ALARM)
+        private val touchVibrationAttr: VibrationAttributes =
+            VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_TOUCH)
                 .build()
 
         private val EFFECT_TICK =

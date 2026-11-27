@@ -20,6 +20,7 @@ import android.widget.TextView
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
 import com.android.settingslib.widget.theme.R as themeR
+import java.lang.ref.WeakReference
 import org.protonaosp.columbus.R
 
 class QuickTapFeedbackPreference @JvmOverloads constructor(
@@ -31,10 +32,7 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
     private var detectedActive = false
     private var tapCount = 0
 
-    private var badgeView: View? = null
-    private var iconView: ImageView? = null
-    private var pillView: TextView? = null
-    private var titleView: TextView? = null
+    private var boundRootRef: WeakReference<View>? = null
 
     private val resetRunnable = Runnable {
         detectedActive = false
@@ -58,25 +56,53 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
 
     fun clearPendingAnimations() {
         handler.removeCallbacks(resetRunnable)
-        badgeView?.animate()?.cancel()
-        pillView?.animate()?.cancel()
+        val root = currentBoundRoot() ?: return
+        cancelViewAnimators(root)
+    }
+
+    override fun onDetached() {
+        clearPendingAnimations()
+        boundRootRef = null
+        super.onDetached()
     }
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
-        badgeView = holder.findViewById(R.id.quick_tap_icon_badge)
-        iconView = holder.findViewById(R.id.quick_tap_icon) as? ImageView
-        pillView = holder.findViewById(R.id.quick_tap_status_pill) as? TextView
-        titleView = holder.findViewById(android.R.id.title) as? TextView
-        holder.itemView.alpha = if (isEnabled) 1f else 0.5f
-        applyVisualState(animate = false)
+        val root = holder.itemView
+        cancelViewAnimators(root)
+        root.setTag(R.id.quick_tap_icon_badge, this)
+        boundRootRef = WeakReference(root)
+        root.alpha = if (isEnabled) 1f else 0.75f
+        applyVisualState(animate = false, targetRoot = root)
     }
 
-    private fun applyVisualState(animate: Boolean) {
-        val badge = badgeView
-        val icon = iconView
-        val pill = pillView
-        val title = titleView
+    private fun currentBoundRoot(): View? {
+        val root = boundRootRef?.get() ?: return null
+        if (!root.isAttachedToWindow || root.getTag(R.id.quick_tap_icon_badge) !== this) {
+            return null
+        }
+        return root
+    }
+
+    private fun cancelViewAnimators(root: View) {
+        root.findViewById<View>(R.id.quick_tap_icon_badge)?.let { badge ->
+            badge.animate().withEndAction(null).cancel()
+            badge.scaleX = 1f
+            badge.scaleY = 1f
+        }
+        root.findViewById<View>(R.id.quick_tap_status_pill)?.let { pill ->
+            pill.animate().withEndAction(null).cancel()
+            pill.scaleX = 1f
+            pill.scaleY = 1f
+        }
+    }
+
+    private fun applyVisualState(animate: Boolean, targetRoot: View? = currentBoundRoot()) {
+        val root = targetRoot ?: return
+        val badge = root.findViewById<View>(R.id.quick_tap_icon_badge)
+        val icon = root.findViewById<ImageView>(R.id.quick_tap_icon)
+        val pill = root.findViewById<TextView>(R.id.quick_tap_status_pill)
+        val title = root.findViewById<TextView>(android.R.id.title)
 
         val active = detectedActive && isEnabled
         val badgeCornerDp = if (active) 22f else 14f
@@ -134,6 +160,9 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
             getTitle()
         }
 
+        badge?.animate()?.withEndAction(null)?.cancel()
+        pill?.animate()?.withEndAction(null)?.cancel()
+
         if (animate && badge != null && pill != null) {
             badge.scaleX = 0.84f
             badge.scaleY = 0.84f
@@ -143,11 +172,13 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
                 .setDuration(180L)
                 .setInterpolator(OvershootInterpolator(2.2f))
                 .withEndAction {
-                    badge.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(140L)
-                        .start()
+                    if (currentBoundRoot() === root) {
+                        badge.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(140L)
+                            .start()
+                    }
                 }
                 .start()
 
