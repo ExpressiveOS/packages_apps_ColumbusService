@@ -65,14 +65,13 @@ class LaunchSettingsFragment :
     }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        preferenceManager.setStorageDeviceProtected()
+        preferenceManager.sharedPreferencesName = PREFS_NAME
         setPreferencesFromResource(R.xml.launch_settings, rootKey)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        preferenceManager.setStorageDeviceProtected()
-        preferenceManager.sharedPreferencesName = PREFS_NAME
 
         prefs = _context.getDePrefs()
         prefs?.registerOnSharedPreferenceChangeListener(this)
@@ -140,6 +139,7 @@ class LaunchSettingsFragment :
         val openAppValue = openAppValue ?: return
 
         val key = emiter.key
+        listView?.performHapticFeedback(android.view.HapticFeedbackConstants.SEGMENT_TICK)
 
         prefs?.apply {
             setAction(_context, openAppValue)

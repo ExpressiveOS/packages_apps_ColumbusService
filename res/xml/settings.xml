@@ -2,6 +2,7 @@
 <!--
   SPDX-FileCopyrightText: The Proton AOSP Project
   SPDX-FileCopyrightText: TheParasiteProject
+  SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
   SPDX-License-Identifier: Apache-2.0
 -->
 <PreferenceScreen
@@ -24,7 +25,14 @@
         android:title="@string/setting_action_title" />
 
     <PreferenceCategory
-        android:key="@string/categ_key_advanced">
+        android:key="@string/categ_key_advanced"
+        android:title="@string/setting_detection_feedback_title">
+
+        <org.protonaosp.columbus.widget.QuickTapFeedbackPreference
+            android:key="@string/pref_key_tap_feedback"
+            android:title="@string/setting_tap_feedback_title"
+            android:summary="@string/setting_tap_feedback_summary"
+            android:dependency="@string/pref_key_enabled" />
 
         <com.android.settingslib.widget.SliderPreference
             android:key="@string/pref_key_sensitivity"
@@ -34,7 +42,6 @@
             android:min="0"
             android:max="10"
             app:seekBarIncrement="1"
-            app:tickMark="@android:color/transparent"
             android:selectable="true"
             android:defaultValue="@integer/default_sensitivity"
             android:dependency="@string/pref_key_enabled" />
@@ -47,7 +54,6 @@
             android:min="0"
             android:max="2"
             app:seekBarIncrement="1"
-            app:tickMark="@android:color/transparent"
             android:selectable="true"
             android:defaultValue="@integer/default_haptic_intensity"
             android:dependency="@string/pref_key_enabled" />
@@ -59,5 +65,10 @@
             android:defaultValue="@bool/default_allow_screen_off"
             android:dependency="@string/pref_key_enabled" />
     </PreferenceCategory>
+
+    <com.android.settingslib.widget.FooterPreference
+        android:key="columbus_footer_info"
+        android:title="@string/setting_footer_content"
+        android:selectable="false" />
 
 </PreferenceScreen>

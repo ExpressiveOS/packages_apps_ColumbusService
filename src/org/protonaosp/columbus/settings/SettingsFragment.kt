@@ -3,6 +3,7 @@
  * SPDX-FileCopyrightText: TheParasiteProject
  * SPDX-FileCopyrightText: crDroid Android Project
  * SPDX-FileCopyrightText: DerpFest AOSP
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -19,6 +20,7 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceCategory
@@ -43,6 +45,7 @@ import org.protonaosp.columbus.getSensitivity
 import org.protonaosp.columbus.setAction
 import org.protonaosp.columbus.settings.launch.LaunchSettingsFragment
 import org.protonaosp.columbus.utils.AppIconCacheManager
+import org.protonaosp.columbus.widget.QuickTapFeedbackPreference
 import org.protonaosp.columbus.widget.RadioButtonPreference
 
 class SettingsFragment :
@@ -65,6 +68,7 @@ class SettingsFragment :
     // Keys
     private val keyEnabled by lazy { _context.getString(R.string.pref_key_enabled) }
     private val keyAction by lazy { _context.getString(R.string.pref_key_action) }
+    private val keyTapFeedback by lazy { _context.getString(R.string.pref_key_tap_feedback) }
     private val keySensitivity by lazy { _context.getString(R.string.pref_key_sensitivity) }
     private val keyAllowScreenOff by lazy { _context.getString(R.string.pref_key_allow_screen_off) }
     private val keyHapticIntensity by lazy {
@@ -73,6 +77,9 @@ class SettingsFragment :
 
     // Prefs
     private val prefEnabled by lazy { findPreference<MainSwitchPreference>(keyEnabled) }
+    private val prefTapFeedback by lazy {
+        findPreference<QuickTapFeedbackPreference>(keyTapFeedback)
+    }
     private val prefSensitivity by lazy { findPreference<SliderPreference>(keySensitivity) }
     private val prefAllowScreenOff by lazy {
         findPreference<SwitchPreferenceCompat>(keyAllowScreenOff)
@@ -81,7 +88,13 @@ class SettingsFragment :
     private val actionPreferences: MutableMap<String, RadioButtonPreference> =
         mutableMapOf<String, RadioButtonPreference>()
 
+    private val tapFeedbackListener = QuickTapFeedbackBus.Listener {
+        prefTapFeedback?.triggerGestureFeedback()
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+        preferenceManager.setStorageDeviceProtected()
+        preferenceManager.sharedPreferencesName = PREFS_NAME
         setPreferencesFromResource(R.xml.settings, rootKey)
     }
 
@@ -91,9 +104,6 @@ class SettingsFragment :
         currentUser = ActivityManager.getCurrentUser()
         launcherApps = _context.getSystemService(LauncherApps::class.java)
         lifecycleScope.launch { preloadAppIcons() }
-
-        preferenceManager.setStorageDeviceProtected()
-        preferenceManager.sharedPreferencesName = PREFS_NAME
 
         prefs = _context.getDePrefs()
         prefs?.registerOnSharedPreferenceChangeListener(this)
@@ -109,12 +119,24 @@ class SettingsFragment :
         updateHapticIntensity(true)
     }
 
+    override fun onStart() {
+        super.onStart()
+        QuickTapFeedbackBus.register(tapFeedbackListener)
+    }
+
     override fun onResume() {
         super.onResume()
         requireActivity().setTitle(R.string.settings_entry_title)
     }
 
+    override fun onStop() {
+        QuickTapFeedbackBus.unregister(tapFeedbackListener)
+        prefTapFeedback?.clearPendingAnimations()
+        super.onStop()
+    }
+
     override fun onDestroyView() {
+        prefTapFeedback?.clearPendingAnimations()
         super.onDestroyView()
         prefs?.unregisterOnSharedPreferenceChangeListener(this)
     }
@@ -141,6 +163,7 @@ class SettingsFragment :
             return
         }
 
+        listView?.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)
         prefs.setAction(_context, key)
 
         updateActionState()
@@ -156,7 +179,7 @@ class SettingsFragment :
         }
 
         val enabled = prefs.getEnabled(_context)
-        var currentAction = prefs.getAction(_context)
+        val currentAction = prefs.getAction(_context)
         for (i in 0 until preferenceCount) {
             val pref = actionCategory.getPreference(i)
             if (pref !is RadioButtonPreference) {
@@ -302,10 +325,12 @@ class SettingsFragment :
                 UserHandle.USER_CURRENT,
             )
         }
+        prefTapFeedback?.isEnabled = enabled
     }
 
     private fun updateSensitivity(initialize: Boolean = false) {
         val prefs = prefs ?: return
+        val currentLevel = prefs.getSensitivity(_context)
         prefSensitivity?.apply {
             if (initialize) {
                 setHapticFeedbackMode(SliderPreference.HAPTIC_FEEDBACK_MODE_ON_TICKS)
@@ -313,7 +338,8 @@ class SettingsFragment :
                 setTickVisible(true)
                 setUpdatesContinuously(true)
             }
-            setValue(prefs.getSensitivity(_context))
+            setValue(currentLevel)
+            summary = getString(R.string.setting_sensitivity_level_summary, currentLevel, max)
         }
     }
 
@@ -337,16 +363,22 @@ class SettingsFragment :
 
     private fun updateHapticIntensity(initialize: Boolean = false) {
         val prefs = prefs ?: return
+        val intensity = prefs.getHapticIntensity(_context)
         prefHapticIntensity?.apply {
             if (initialize) {
                 sliderIncrement = 1
                 setTickVisible(true)
                 setUpdatesContinuously(true)
             }
-            value = prefs.getHapticIntensity(_context)
+            value = intensity
+            summary = when (intensity) {
+                0 -> getString(R.string.setting_haptic_intensity_light)
+                1 -> getString(R.string.setting_haptic_intensity_medium)
+                else -> getString(R.string.setting_haptic_intensity_strong)
+            }
             if (!initialize) {
                 val vibDoubleTap =
-                    when (value) {
+                    when (intensity) {
                         0 -> EFFECT_TICK
                         1 -> EFFECT_DOUBLE_CLICK
                         2 -> EFFECT_HEAVY_CLICK
@@ -367,22 +399,10 @@ class SettingsFragment :
                 .build()
 
         private val EFFECT_TICK =
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
-            } else {
-                VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE)
-            }
+            VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
         private val EFFECT_DOUBLE_CLICK =
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
-            } else {
-                VibrationEffect.createOneShot(50, VibrationEffect.DEFAULT_AMPLITUDE)
-            }
+            VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
         private val EFFECT_HEAVY_CLICK =
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
-            } else {
-                VibrationEffect.createOneShot(75, VibrationEffect.DEFAULT_AMPLITUDE)
-            }
+            VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
     }
 }

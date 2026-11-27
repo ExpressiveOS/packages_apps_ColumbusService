@@ -2,6 +2,7 @@
 <!--
   SPDX-FileCopyrightText: The Proton AOSP Project
   SPDX-FileCopyrightText: TheParasiteProject
+  SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
   SPDX-License-Identifier: Apache-2.0
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
@@ -10,6 +11,7 @@
     <!-- Pref keys -->
     <string name="pref_key_lottie" translatable="false">video</string>
     <string name="pref_key_enabled" translatable="false">columbus_enabled</string>
+    <string name="pref_key_tap_feedback" translatable="false">columbus_tap_feedback</string>
     <string name="pref_key_sensitivity" translatable="false">sensitivity</string>
     <string name="pref_key_action" translatable="false">columbus_action</string>
     <string name="pref_key_launch_app" translatable="false">columbus_launch_app</string>
@@ -46,11 +48,19 @@
     <!-- Items in Quick Tap gesture settings -->
     <string name="setting_enabled_title">Use Quick Tap</string>
     <string name="setting_footer_content">To perform an action, tap back of your phone twice near the middle</string>
+    <string name="setting_detection_feedback_title">Detection &amp; feedback</string>
+    <string name="setting_tap_feedback_title">Test Quick Tap</string>
+    <string name="setting_tap_feedback_summary">Double-tap the back of your device to test current sensitivity</string>
+    <string name="setting_tap_feedback_ready_pill">Ready</string>
+    <string name="setting_tap_feedback_detected_pill">Detected · #<xliff:g id="count" example="1">%1$d</xliff:g></string>
+    <string name="setting_tap_feedback_count_pill">Taps · <xliff:g id="count" example="2">%1$d</xliff:g></string>
     <string name="setting_sensitivity_title">Sensitivity</string>
+    <string name="setting_sensitivity_level_summary">Level <xliff:g id="level" example="5">%1$d</xliff:g> / <xliff:g id="max" example="10">%2$d</xliff:g></string>
     <string name="setting_sensitivity_light">Light tap</string>
     <string name="setting_sensitivity_heavy">Heavy tap</string>
     <string name="setting_haptic_intensity_title">Haptic feedback intensity</string>
     <string name="setting_haptic_intensity_light">Light</string>
+    <string name="setting_haptic_intensity_medium">Medium</string>
     <string name="setting_haptic_intensity_strong">Strong</string>
     <string name="setting_screen_off_title">Allow when screen is off</string>
     <string name="setting_screen_off_summary">May increase false triggers</string>
@@ -58,6 +68,8 @@
     <string name="setting_action_title" product="default">Tap back of phone twice to</string>
     <string name="setting_action_title" product="device">Tap back of device twice to</string>
     <string name="setting_action_title" product="tablet">Tap back of tablet twice to</string>
+    <string name="setting_app_list_category_title">Available apps</string>
+    <string name="setting_shortcut_list_category_title">Available shortcuts</string>
     <string name="launch_settings_activity_title">Quick Tap settings</string>
     <string name="setting_app_selection_help_text" product="default">Select an app to open when you tap the back of your phone twice. If you uninstall the app, Quick Tap turns off until you select a different app.</string>
     <string name="setting_app_selection_help_text" product="device">Select an app to open when you tap the back of your device twice. If you uninstall the app, Quick Tap turns off until you select a different app.</string>

@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -12,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.widget.Toast
 import java.lang.ref.WeakReference
+import org.protonaosp.columbus.settings.QuickTapFeedbackBus
 import org.protonaosp.columbus.settings.SettingsActivity
 
 class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
@@ -92,7 +94,9 @@ class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
     fun handleGesture(): Boolean {
         val context = settingsActivityContext?.get()
         if (context != null) {
-            showToast(context)
+            if (!QuickTapFeedbackBus.notifyGestureDetected()) {
+                showToast(context)
+            }
             return true
         }
         return false

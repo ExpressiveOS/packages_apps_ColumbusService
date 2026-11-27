@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   SPDX-FileCopyrightText: TheParasiteProject
+  SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
   SPDX-License-Identifier: Apache-2.0
 -->
 <PreferenceScreen
@@ -13,6 +14,7 @@
         android:key="@string/pref_key_launch_app_summary" />
 
     <PreferenceCategory
-        android:key="@string/categ_key_app_list" />
+        android:key="@string/categ_key_app_list"
+        android:title="@string/setting_app_list_category_title" />
 
 </PreferenceScreen>
