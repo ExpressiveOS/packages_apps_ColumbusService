@@ -18,7 +18,7 @@ import org.protonaosp.columbus.settings.SettingsActivity
 
 class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
 
-    private var settingsActivityCount = 0
+    private val startedActivityIds = mutableSetOf<Int>()
     private var lastToast: Toast? = null
     private var settingsActivityContext: WeakReference<Context>? = null
 
@@ -28,7 +28,7 @@ class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
 
             override fun onActivityStarted(activity: Activity) {
                 if (activity is SettingsActivity) {
-                    settingsActivityCount++
+                    startedActivityIds.add(System.identityHashCode(activity))
                     settingsActivityContext = WeakReference(activity)
                     updateBlocking()
                 }
@@ -40,8 +40,10 @@ class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
 
             override fun onActivityStopped(activity: Activity) {
                 if (activity is SettingsActivity) {
-                    settingsActivityCount--
-                    clearSettingsActivityContext()
+                    startedActivityIds.remove(System.identityHashCode(activity))
+                    if (startedActivityIds.isEmpty()) {
+                        clearSettingsActivityContext()
+                    }
                     updateBlocking()
                 }
             }
@@ -50,16 +52,25 @@ class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
 
             override fun onActivityDestroyed(activity: Activity) {
                 if (activity is SettingsActivity) {
-                    clearSettingsActivityContext()
+                    startedActivityIds.remove(System.identityHashCode(activity))
+                    if (startedActivityIds.isEmpty()) {
+                        clearSettingsActivityContext()
+                    }
+                    updateBlocking()
                 }
             }
         }
 
     private fun updateBlocking() {
-        setBlocking(settingsActivityCount > 0)
+        setBlocking(startedActivityIds.isNotEmpty())
     }
 
     override fun onActivate() {
+        startedActivityIds.clear()
+        SettingsActivity.getStartedActivity()?.let { active ->
+            startedActivityIds.add(System.identityHashCode(active))
+            settingsActivityContext = WeakReference(active)
+        }
         (context.applicationContext as Application).registerActivityLifecycleCallbacks(
             activityLifecycleCallbacks
         )
@@ -70,6 +81,8 @@ class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
         (context.applicationContext as Application).unregisterActivityLifecycleCallbacks(
             activityLifecycleCallbacks
         )
+        startedActivityIds.clear()
+        clearSettingsActivityContext()
         setBlocking(false)
     }
 
@@ -99,6 +112,6 @@ class Settings(context: Context, handler: Handler) : Gate(context, handler, 2) {
             }
             return true
         }
-        return false
+        return QuickTapFeedbackBus.notifyGestureDetected()
     }
 }

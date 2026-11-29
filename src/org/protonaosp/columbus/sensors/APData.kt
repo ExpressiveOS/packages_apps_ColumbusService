@@ -6,8 +6,19 @@
 package org.protonaosp.columbus.sensors
 
 import android.content.Context
+import android.hardware.location.ContextHubManager
+import android.hardware.location.ContextHubTransaction
+import android.os.Handler
+import android.os.SystemProperties
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import org.protonaosp.columbus.R
+import org.protonaosp.columbus.TAG
+import org.protonaosp.columbus.dlog
+
+const val COLUMBUS_NANOAPP_ID = 0x476f6f676c001019L
+private const val PROP_USE_AP_SENSOR = "persist.columbus.use_ap_sensor"
+private const val CHRE_PROBE_TIMEOUT_MS = 2000L
 
 enum class TapClass {
     Front,
@@ -22,9 +33,70 @@ enum class TapClass {
 fun isHeuristicMode(context: Context): Boolean =
     context.resources.getBoolean(R.bool.default_apsensor_heuristic_mode)
 
-fun useApSensor(context: Context): Boolean =
-    context.resources.getBoolean(R.bool.default_use_apsensor) ||
-        !context.packageManager.hasSystemFeature("android.hardware.context_hub")
+fun useApSensor(context: Context): Boolean {
+    if (!context.packageManager.hasSystemFeature("android.hardware.context_hub")) {
+        return true
+    }
+    val propOverride = SystemProperties.get(PROP_USE_AP_SENSOR, "").trim()
+    if (propOverride.equals("true", ignoreCase = true) || propOverride == "1") {
+        return true
+    }
+    if (propOverride.equals("false", ignoreCase = true) || propOverride == "0") {
+        return false
+    }
+    return context.resources.getBoolean(R.bool.default_use_apsensor)
+}
+
+/**
+ * Probes ContextHub asynchronously for the Columbus CHRE nanoapp (0x476f6f676c001019L).
+ * Pixel 11 devices (kodiak/grizzly/cubs/yogi) do not ship vendor/etc/chre/columbus.so,
+ * so this falls back cleanly to APSensor when the nanoapp is absent.
+ */
+fun probeChreNanoAppAvailable(
+    context: Context,
+    handler: Handler,
+    onResult: (Boolean) -> Unit,
+) {
+    val manager = context.getSystemService(Context.CONTEXTHUB_SERVICE) as? ContextHubManager
+    val hub = manager?.contextHubs?.firstOrNull()
+    if (manager == null || hub == null) {
+        handler.post { onResult(false) }
+        return
+    }
+    val completed = AtomicBoolean(false)
+    val timeoutRunnable = Runnable {
+        if (completed.compareAndSet(false, true)) {
+            dlog(TAG, "Timed out querying CHRE nanoapps; falling back to APSensor")
+            onResult(false)
+        }
+    }
+    handler.postDelayed(timeoutRunnable, CHRE_PROBE_TIMEOUT_MS)
+    try {
+        manager.queryNanoApps(hub).setOnCompleteListener(
+            { _, response ->
+                val available = response != null &&
+                    response.result == ContextHubTransaction.RESULT_SUCCESS &&
+                    response.contents.any { it.nanoAppId == COLUMBUS_NANOAPP_ID }
+                handler.post {
+                    handler.removeCallbacks(timeoutRunnable)
+                    if (completed.compareAndSet(false, true)) {
+                        dlog(TAG, "CHRE Columbus nanoapp available=$available")
+                        onResult(available)
+                    }
+                }
+            },
+            context.mainExecutor,
+        )
+    } catch (e: Exception) {
+        dlog(TAG, "Failed querying CHRE nanoapps: ${e.message}")
+        handler.post {
+            handler.removeCallbacks(timeoutRunnable)
+            if (completed.compareAndSet(false, true)) {
+                onResult(false)
+            }
+        }
+    }
+}
 
 fun getModelFileRes(context: Context): Int {
     val model = context.getString(R.string.default_model)

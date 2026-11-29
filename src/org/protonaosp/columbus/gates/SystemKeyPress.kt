@@ -16,7 +16,7 @@ import com.android.systemui.shared.system.InputChannelCompat
 import com.android.systemui.shared.system.InputMonitorCompat
 import org.protonaosp.columbus.TAG
 
-class SystemKeyPress(context: Context, handler: Handler) : Gate(context, handler, 2) {
+class SystemKeyPress(context: Context, private val handler: Handler) : Gate(context, handler, 2) {
     private val monitorName = "$TAG/SystemKeyPress"
     private val clearBlocking = Runnable { setBlocking(false) }
     private val blockingKeys =
@@ -68,6 +68,7 @@ class SystemKeyPress(context: Context, handler: Handler) : Gate(context, handler
     }
 
     fun stopListeningForKeyPress() {
+        handler.removeCallbacks(clearBlocking)
         setBlocking(false)
         dispose()
     }

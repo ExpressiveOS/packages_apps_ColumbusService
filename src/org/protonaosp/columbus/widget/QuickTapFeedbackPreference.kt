@@ -14,9 +14,11 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.AttributeSet
 import android.view.View
-import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
 import com.android.settingslib.widget.theme.R as themeR
@@ -33,10 +35,13 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
     private var tapCount = 0
 
     private var boundRootRef: WeakReference<View>? = null
+    private val activeSprings = mutableListOf<SpringAnimation>()
+    private var badgeCornerAnimator: ValueAnimator? = null
+    private var currentBadgeCornerDp: Float = RESTING_CORNER_DP
 
     private val resetRunnable = Runnable {
         detectedActive = false
-        applyVisualState(animate = false)
+        applyVisualState(animate = !isReducedMotion())
     }
 
     init {
@@ -56,8 +61,9 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
 
     fun clearPendingAnimations() {
         handler.removeCallbacks(resetRunnable)
+        cancelActiveAnimators()
         val root = currentBoundRoot() ?: return
-        cancelViewAnimators(root)
+        resetViewScales(root)
     }
 
     override fun onDetached() {
@@ -69,10 +75,11 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
         super.onBindViewHolder(holder)
         val root = holder.itemView
-        cancelViewAnimators(root)
+        cancelActiveAnimators()
+        resetViewScales(root)
         root.setTag(R.id.quick_tap_icon_badge, this)
         boundRootRef = WeakReference(root)
-        root.alpha = if (isEnabled) 1f else 0.75f
+        root.alpha = if (isEnabled) 1f else DISABLED_ALPHA
         applyVisualState(animate = false, targetRoot = root)
     }
 
@@ -84,17 +91,39 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
         return root
     }
 
-    private fun cancelViewAnimators(root: View) {
+    private fun cancelActiveAnimators() {
+        activeSprings.forEach { it.cancel() }
+        activeSprings.clear()
+        badgeCornerAnimator?.cancel()
+        badgeCornerAnimator = null
+    }
+
+    private fun resetViewScales(root: View) {
         root.findViewById<View>(R.id.quick_tap_icon_badge)?.let { badge ->
-            badge.animate().withEndAction(null).cancel()
             badge.scaleX = 1f
             badge.scaleY = 1f
         }
         root.findViewById<View>(R.id.quick_tap_status_pill)?.let { pill ->
-            pill.animate().withEndAction(null).cancel()
             pill.scaleX = 1f
             pill.scaleY = 1f
         }
+    }
+
+    private fun startExpressiveSpring(
+        view: View,
+        property: DynamicAnimation.ViewProperty,
+        startValue: Float,
+        finalPosition: Float,
+        dampingRatio: Float,
+        stiffness: Float,
+    ) {
+        val anim = SpringAnimation(view, property, finalPosition).apply {
+            setStartValue(startValue)
+            spring.dampingRatio = dampingRatio
+            spring.stiffness = stiffness
+        }
+        activeSprings.add(anim)
+        anim.start()
     }
 
     private fun applyVisualState(animate: Boolean, targetRoot: View? = currentBoundRoot()) {
@@ -105,7 +134,7 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
         val title = root.findViewById<TextView>(android.R.id.title)
 
         val active = detectedActive && isEnabled
-        val badgeCornerDp = if (active) 22f else 14f
+        val targetCornerDp = if (active) ACTIVE_CORNER_DP else RESTING_CORNER_DP
         val density = context.resources.displayMetrics.density
 
         val badgeBgColor = context.getColor(
@@ -138,10 +167,8 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
             }
         )
 
-        (badge?.background?.mutate() as? GradientDrawable)?.apply {
-            setColor(badgeBgColor)
-            cornerRadius = badgeCornerDp * density
-        }
+        val badgeDrawable = badge?.background?.mutate() as? GradientDrawable
+        badgeDrawable?.setColor(badgeBgColor)
         icon?.imageTintList = ColorStateList.valueOf(badgeFgColor)
 
         (pill?.background?.mutate() as? GradientDrawable)?.setColor(pillBgColor)
@@ -160,41 +187,65 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
             getTitle()
         }
 
-        badge?.animate()?.withEndAction(null)?.cancel()
-        pill?.animate()?.withEndAction(null)?.cancel()
+        cancelActiveAnimators()
 
         if (animate && badge != null && pill != null) {
-            badge.scaleX = 0.84f
-            badge.scaleY = 0.84f
-            badge.animate()
-                .scaleX(1.08f)
-                .scaleY(1.08f)
-                .setDuration(180L)
-                .setInterpolator(OvershootInterpolator(2.2f))
-                .withEndAction {
-                    if (currentBoundRoot() === root) {
-                        badge.animate()
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(140L)
-                            .start()
+            if (badgeDrawable != null && currentBadgeCornerDp != targetCornerDp) {
+                val startDp = currentBadgeCornerDp
+                badgeCornerAnimator = ValueAnimator.ofFloat(startDp, targetCornerDp).apply {
+                    duration = CORNER_MORPH_DURATION_MS
+                    addUpdateListener { anim ->
+                        val dpVal = anim.animatedValue as Float
+                        currentBadgeCornerDp = dpVal
+                        badgeDrawable.cornerRadius = dpVal * density
                     }
+                    start()
                 }
-                .start()
+            } else {
+                currentBadgeCornerDp = targetCornerDp
+                badgeDrawable?.cornerRadius = targetCornerDp * density
+            }
 
-            pill.scaleX = 0.92f
-            pill.scaleY = 0.92f
-            pill.animate()
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(200L)
-                .setInterpolator(OvershootInterpolator(1.8f))
-                .start()
+            if (active) {
+                startExpressiveSpring(
+                    view = badge,
+                    property = DynamicAnimation.SCALE_X,
+                    startValue = 0.86f,
+                    finalPosition = 1f,
+                    dampingRatio = 0.50f,
+                    stiffness = SpringForce.STIFFNESS_MEDIUM,
+                )
+                startExpressiveSpring(
+                    view = badge,
+                    property = DynamicAnimation.SCALE_Y,
+                    startValue = 0.86f,
+                    finalPosition = 1f,
+                    dampingRatio = 0.50f,
+                    stiffness = SpringForce.STIFFNESS_MEDIUM,
+                )
+                startExpressiveSpring(
+                    view = pill,
+                    property = DynamicAnimation.SCALE_X,
+                    startValue = 0.92f,
+                    finalPosition = 1f,
+                    dampingRatio = 0.58f,
+                    stiffness = SpringForce.STIFFNESS_MEDIUM,
+                )
+                startExpressiveSpring(
+                    view = pill,
+                    property = DynamicAnimation.SCALE_Y,
+                    startValue = 0.92f,
+                    finalPosition = 1f,
+                    dampingRatio = 0.58f,
+                    stiffness = SpringForce.STIFFNESS_MEDIUM,
+                )
+            } else {
+                resetViewScales(root)
+            }
         } else {
-            badge?.scaleX = 1f
-            badge?.scaleY = 1f
-            pill?.scaleX = 1f
-            pill?.scaleY = 1f
+            currentBadgeCornerDp = targetCornerDp
+            badgeDrawable?.cornerRadius = targetCornerDp * density
+            resetViewScales(root)
         }
     }
 
@@ -210,5 +261,9 @@ class QuickTapFeedbackPreference @JvmOverloads constructor(
 
     companion object {
         private const val FEEDBACK_HOLD_MS = 1600L
+        private const val CORNER_MORPH_DURATION_MS = 220L
+        private const val RESTING_CORNER_DP = 16f
+        private const val ACTIVE_CORNER_DP = 22f
+        private const val DISABLED_ALPHA = 0.38f
     }
 }

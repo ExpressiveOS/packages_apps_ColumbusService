@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -14,15 +15,17 @@ import android.service.vr.IVrStateCallbacks
 import org.protonaosp.columbus.TAG
 import org.protonaosp.columbus.dlog
 
-class VrMode(context: Context, handler: Handler) : Gate(context, handler, 2) {
-    private var inVrMode: Boolean = false
+class VrMode(context: Context, private val handler: Handler) : Gate(context, handler, 2) {
+    @Volatile private var inVrMode: Boolean = false
     private var vrManager: IVrManager? = null
 
     private val vrStateCallbacks =
         object : IVrStateCallbacks.Stub() {
             override fun onVrStateChanged(enabled: Boolean) {
-                inVrMode = enabled
-                updateBlocking()
+                handler.post {
+                    inVrMode = enabled
+                    updateBlocking()
+                }
             }
         }
 

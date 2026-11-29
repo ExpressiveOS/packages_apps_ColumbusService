@@ -25,27 +25,38 @@ class TfClassifier(private val context: Context) {
 
     private fun init() {
         try {
-            val afd = context.resources.openRawResourceFd(getModelFileRes(context))
-            if (afd.length == 0L) {
-                dlog(TAG, "tflite model is empty (dummy). Interpreter will not be initialized.")
-                afd.close()
-                return
+            context.resources.openRawResourceFd(getModelFileRes(context)).use { afd ->
+                if (afd.length == 0L) {
+                    dlog(TAG, "tflite model is empty (dummy). Interpreter will not be initialized.")
+                    return
+                }
+
+                FileInputStream(afd.fileDescriptor).use { inputStream ->
+                    inputStream.channel.use { fileChannel ->
+                        val mappedByteBuffer =
+                            fileChannel.map(
+                                FileChannel.MapMode.READ_ONLY,
+                                afd.startOffset,
+                                afd.declaredLength,
+                            )
+                        interpreter = Interpreter(mappedByteBuffer)
+                        isModelLoaded = true
+                    }
+                }
             }
-
-            val inputStream = FileInputStream(afd.fileDescriptor)
-            val fileChannel = inputStream.channel
-            val startOffset = afd.startOffset
-            val declaredLength = afd.declaredLength
-
-            val mappedByteBuffer =
-                fileChannel.map(FileChannel.MapMode.READ_ONLY, startOffset, declaredLength)
-
-            interpreter = Interpreter(mappedByteBuffer)
-            isModelLoaded = true
-
-            afd.close()
         } catch (e: Exception) {
             dlog(TAG, "Failed to load tflite file: ${e.message}")
+        }
+    }
+
+    fun close() {
+        try {
+            interpreter?.close()
+        } catch (e: Exception) {
+            dlog(TAG, "Failed closing tflite interpreter: ${e.message}")
+        } finally {
+            interpreter = null
+            isModelLoaded = false
         }
     }
 

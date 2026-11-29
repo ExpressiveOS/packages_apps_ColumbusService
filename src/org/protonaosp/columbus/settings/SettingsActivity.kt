@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.view.MenuItem
 import com.android.settingslib.collapsingtoolbar.CollapsingToolbarBaseActivity
 import com.android.settingslib.widget.ExpressiveDesignEnabledProvider
+import java.lang.ref.WeakReference
 import org.protonaosp.columbus.utils.AppIconCacheManager
 
 class SettingsActivity : CollapsingToolbarBaseActivity(), ExpressiveDesignEnabledProvider {
@@ -33,8 +34,22 @@ class SettingsActivity : CollapsingToolbarBaseActivity(), ExpressiveDesignEnable
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        startedActivityRef = WeakReference(this)
+    }
+
+    override fun onStop() {
+        if (startedActivityRef?.get() === this) {
+            startedActivityRef = null
+        }
+        super.onStop()
+    }
+
     override fun onDestroy() {
-        AppIconCacheManager.getInstance().release()
+        if (!isChangingConfigurations) {
+            AppIconCacheManager.getInstance().release()
+        }
         super.onDestroy()
     }
 
@@ -44,5 +59,11 @@ class SettingsActivity : CollapsingToolbarBaseActivity(), ExpressiveDesignEnable
             return true
         }
         return super.onOptionsItemSelected(item)
+    }
+
+    companion object {
+        @Volatile private var startedActivityRef: WeakReference<SettingsActivity>? = null
+
+        fun getStartedActivity(): SettingsActivity? = startedActivityRef?.get()
     }
 }

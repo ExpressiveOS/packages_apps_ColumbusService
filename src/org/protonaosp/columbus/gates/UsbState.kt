@@ -37,7 +37,10 @@ class UsbState(context: Context, handler: Handler) : TransientGate(context, hand
     }
 
     override fun onDeactivate() {
-        context.unregisterReceiver(usbReceiver)
+        cancelPendingReset()
+        try {
+            context.unregisterReceiver(usbReceiver)
+        } catch (_: IllegalArgumentException) {}
         setBlocking(false)
     }
 }

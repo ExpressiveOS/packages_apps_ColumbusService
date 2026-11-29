@@ -43,6 +43,7 @@ import org.protonaosp.columbus.getEnabled
 import org.protonaosp.columbus.getHapticIntensity
 import org.protonaosp.columbus.getSensitivity
 import org.protonaosp.columbus.setAction
+import org.protonaosp.columbus.syncColumbusService
 import org.protonaosp.columbus.settings.launch.LaunchSettingsFragment
 import org.protonaosp.columbus.utils.AppIconCacheManager
 import org.protonaosp.columbus.widget.QuickTapFeedbackPreference
@@ -103,7 +104,7 @@ class SettingsFragment :
 
         currentUser = ActivityManager.getCurrentUser()
         launcherApps = _context.getSystemService(LauncherApps::class.java)
-        lifecycleScope.launch { preloadAppIcons() }
+        viewLifecycleOwner.lifecycleScope.launch { preloadAppIcons() }
 
         prefs = _context.getDePrefs()
         prefs?.registerOnSharedPreferenceChangeListener(this)
@@ -111,8 +112,11 @@ class SettingsFragment :
             preferenceScreen.findPreference<PreferenceCategory>(
                 getString(R.string.categ_key_action)
             )
-        lifecycleScope.launch { populateRadioPreferences() }
+        viewLifecycleOwner.lifecycleScope.launch { populateRadioPreferences() }
 
+        if (prefs?.getEnabled(_context) == true) {
+            _context.syncColumbusService(true)
+        }
         updateEnabled()
         updateSensitivity(true)
         updateAllowScreenOff()
@@ -144,6 +148,8 @@ class SettingsFragment :
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
         when (key) {
             keyEnabled -> {
+                val enabled = prefs.getEnabled(_context)
+                _context.syncColumbusService(enabled)
                 updateEnabled()
                 updateActionState()
                 updateAllowScreenOff()
@@ -192,8 +198,8 @@ class SettingsFragment :
 
             pref.setEnabled(enabled)
             pref.setChecked(currentAction == pref.key)
-            if (pref.key == _context.getString(R.string.action_launch_value)) {
-                lifecycleScope.launch {
+            if (pref.key == _context.getString(R.string.action_launch_value) && view != null) {
+                viewLifecycleOwner.lifecycleScope.launch {
                     val summary =
                         withContext(Dispatchers.IO) { LAUNCH_ACTION_SUMMARY.getSummary(_context) }
                     withContext(Dispatchers.Main) { pref.summary = summary }

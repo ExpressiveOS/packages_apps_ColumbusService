@@ -157,7 +157,7 @@ class LaunchAppShortcutSettingsFragment :
             )
         updateIntro()
         showLoadingState()
-        lifecycleScope.launch { populateRadioPreferences() }
+        viewLifecycleOwner.lifecycleScope.launch { populateRadioPreferences() }
         PackageStateManager.registerListener(this)
     }
 
@@ -192,27 +192,31 @@ class LaunchAppShortcutSettingsFragment :
     override fun onPackageRemoved(packageName: String, uid: Int) {
         val pkgName: String = application?.packageName ?: return
 
-        if (pkgName != packageName) {
+        if (pkgName != packageName || !isAdded) {
             return
         }
 
+        val activity = activity ?: return
         Toast.makeText(
-                requireActivity(),
+                activity,
                 getString(R.string.setting_action_launch_summary_not_installed),
                 Toast.LENGTH_SHORT,
             )
             .show()
-        requireActivity().getSupportFragmentManager().popBackStack()
+        val fm = activity.supportFragmentManager
+        if (!fm.isStateSaved) {
+            fm.popBackStack()
+        }
     }
 
     override fun onPackageChanged(packageName: String, uid: Int) {
         val pkgName: String = application?.packageName ?: return
 
-        if (pkgName != packageName) {
+        if (pkgName != packageName || view == null) {
             return
         }
 
-        lifecycleScope.launch { populateRadioPreferences() }
+        viewLifecycleOwner.lifecycleScope.launch { populateRadioPreferences() }
     }
 
     override fun onRadioButtonClicked(emiter: SelectorWithWidgetPreference) {

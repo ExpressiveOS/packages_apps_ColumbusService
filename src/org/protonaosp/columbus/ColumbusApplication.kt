@@ -18,6 +18,7 @@ class ColumbusApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        PackageStateManager.onCreate(this)
     }
 
     override fun onTerminate() {

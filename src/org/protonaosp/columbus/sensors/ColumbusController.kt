@@ -58,7 +58,7 @@ class ColumbusController(val context: Context, val sensor: ColumbusSensor, val h
 
     fun isThrottled(tapTiming: Int): Boolean {
         val throttleMs: Long =
-            if (useApSensor(context)) {
+            if (sensor is APSensor) {
                 getApSensorThrottleMs(context)
             } else {
                 500L

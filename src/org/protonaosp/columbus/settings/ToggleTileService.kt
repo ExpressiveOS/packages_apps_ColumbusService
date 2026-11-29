@@ -1,6 +1,7 @@
 /*
  * SPDX-FileCopyrightText: The Proton AOSP Project
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -12,6 +13,7 @@ import android.service.quicksettings.TileService
 import org.protonaosp.columbus.R
 import org.protonaosp.columbus.getDePrefs
 import org.protonaosp.columbus.getEnabled
+import org.protonaosp.columbus.setEnabled
 
 class ToggleTileService : TileService(), SharedPreferences.OnSharedPreferenceChangeListener {
     private var prefs: SharedPreferences? = null
@@ -28,15 +30,16 @@ class ToggleTileService : TileService(), SharedPreferences.OnSharedPreferenceCha
 
     private fun update(state: Boolean? = null) {
         val prefs = prefs ?: return
-        qsTile.state =
+        val tile = qsTile ?: return
+        tile.state =
             if (state ?: prefs.getEnabled(this)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        qsTile.updateTile()
+        tile.updateTile()
     }
 
     override fun onClick() {
         val prefs = prefs ?: return
         val newState = !prefs.getEnabled(this)
-        prefs.edit().putBoolean(getString(R.string.pref_key_enabled), newState).apply()
+        prefs.setEnabled(this, newState)
         update(newState)
     }
 

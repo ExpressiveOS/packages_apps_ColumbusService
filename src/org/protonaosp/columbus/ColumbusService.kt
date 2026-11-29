@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: The Proton AOSP Project
  * SPDX-FileCopyrightText: TheParasiteProject
  * SPDX-FileCopyrightText: DerpFest AOSP
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -27,11 +28,13 @@ import org.protonaosp.columbus.sensors.APSensor
 import org.protonaosp.columbus.sensors.CHRESensor
 import org.protonaosp.columbus.sensors.ColumbusController
 import org.protonaosp.columbus.sensors.ColumbusSensor
+import org.protonaosp.columbus.sensors.probeChreNanoAppAvailable
 import org.protonaosp.columbus.sensors.useApSensor
 
 class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeListener {
     // Services
     private var vibrator: Vibrator? = null
+    private var powerManager: PowerManager? = null
     private var prefs: SharedPreferences? = null
     private var action: Action? = null
     private var vibDoubleTap: VibrationEffect? = null
@@ -45,9 +48,11 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
 
     // State
     private var screenCallbackRegistered = false
+    private var packageStateInitialized = false
+    private var destroyed = false
 
     // Settings
-    private var enabled = true
+    private var enabled = false
     private var sensitivity = 0.03f
         set(value) {
             field = value
@@ -64,70 +69,116 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
         return binder
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val currentlyEnabled = prefs?.getEnabled(this) == true
+        if (!currentlyEnabled) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
     override fun onCreate() {
         super.onCreate()
+        destroyed = false
+        prefs = getDePrefs()
+        enabled = prefs?.getEnabled(this) == true
+
+        if (!enabled) {
+            dlog(TAG, "Quick Tap is disabled; stopping service without initializing sensors")
+            stopSelf()
+            return
+        }
 
         val vibratorManager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
         vibrator = vibratorManager?.defaultVibrator
-        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         wakelock = powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, TAG)
         handler = Handler.createAsync(Looper.getMainLooper())
-        prefs = getDePrefs()
 
         dlog(TAG, "Initializing Quick Tap gesture")
 
-        val handler = handler ?: return
-        if (useApSensor(this)) {
-            dlog(TAG, "Initializing AP Sensor")
-            sensor = APSensor(this, sensitivity, handler)
-        } else {
-            dlog(TAG, "Initializing CHRE Sensor")
-            sensor = CHRESensor(this, sensitivity, handler)
-        }
-        val sensor = sensor ?: return
-
-        controller = ColumbusController(this, sensor, handler)
-        controller?.setGestureListener(columbusControllerListener)
-        settingsGate = Settings(this, handler)
+        val mainHandler = handler ?: return
+        settingsGate = Settings(this, mainHandler)
         gates =
             setOf(
-                TelephonyActivity(this, handler),
-                VrMode(this, handler),
-                PocketDetection(this, handler),
-                TableDetection(this, handler),
+                TelephonyActivity(this, mainHandler),
+                VrMode(this, mainHandler),
+                PocketDetection(this, mainHandler),
+                TableDetection(this, mainHandler),
+                PowerSaveState(this, mainHandler),
             )
+
+        PackageStateManager.onCreate(this)
+        packageStateInitialized = true
 
         updateHapticIntensity()
         updateAction()
         updateSensitivity()
-        updateEnabled()
         updateScreenCallback()
 
-        PackageStateManager.onCreate(this)
+        if (useApSensor(this)) {
+            dlog(TAG, "Initializing AP Sensor (configured or no ContextHub feature)")
+            attachSensor(APSensor(this, sensitivity, mainHandler), mainHandler)
+        } else {
+            dlog(TAG, "Probing ContextHub for Columbus CHRE nanoapp")
+            probeChreNanoAppAvailable(this, mainHandler) { hasChreNanoApp ->
+                if (destroyed || !enabled) return@probeChreNanoAppAvailable
+                val selectedSensor = if (hasChreNanoApp) {
+                    dlog(TAG, "Initializing CHRE Sensor")
+                    CHRESensor(this, sensitivity, mainHandler)
+                } else {
+                    dlog(TAG, "Columbus CHRE nanoapp absent; falling back to AP Sensor")
+                    APSensor(this, sensitivity, mainHandler)
+                }
+                attachSensor(selectedSensor, mainHandler)
+            }
+        }
 
         // Only register for changes after initial pref updates
         prefs?.registerOnSharedPreferenceChangeListener(this)
     }
 
+    private fun attachSensor(selectedSensor: ColumbusSensor, mainHandler: Handler) {
+        if (destroyed || !enabled) {
+            selectedSensor.close()
+            return
+        }
+        sensor = selectedSensor
+        controller = ColumbusController(this, selectedSensor, mainHandler)
+        controller?.setGestureListener(columbusControllerListener)
+        updateEnabled()
+    }
+
     override fun onDestroy() {
+        destroyed = true
         // Cleanup preferences listener
         prefs?.unregisterOnSharedPreferenceChangeListener(this)
 
-        PackageStateManager.onDestroy()
+        if (packageStateInitialized) {
+            PackageStateManager.onDestroy()
+            packageStateInitialized = false
+        }
 
         // Only unregister if we previously registered
         if (screenCallbackRegistered) {
-            unregisterReceiver(screenCallback)
+            try {
+                unregisterReceiver(screenCallback)
+            } catch (_: IllegalArgumentException) {}
             screenCallbackRegistered = false
         }
 
         // Cleanup gates
         deactivateGates()
         gates = emptySet()
+        settingsGate = null
 
-        // Stop sensor and controller
+        // Stop and release sensor and controller
         controller?.stopListening()
+        controller = null
         sensor?.stopListening()
+        sensor?.close()
+        sensor = null
 
         // Release wakelock if held
         if (wakelock?.isHeld == true) {
@@ -159,6 +210,12 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
 
             else -> DummyAction(this)
         }
+    }
+
+    private fun isScreenStateAllowed(): Boolean {
+        val allowScreenOff = prefs?.getAllowScreenOff(this) == true
+        val canRunOff = allowScreenOff && action?.canRunWhenScreenOff() != false
+        return canRunOff || (powerManager?.isInteractive == true)
     }
 
     private fun updateSensitivity() {
@@ -194,6 +251,12 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
     private fun updateEnabled() {
         enabled = prefs?.getEnabled(this) ?: return
         if (enabled) {
+            if (!isScreenStateAllowed()) {
+                dlog(TAG, "Screen is off and screen-off Quick Tap is disallowed; pausing gesture")
+                deactivateGates()
+                disableGesture()
+                return
+            }
             dlog(TAG, "Enabling gesture")
             activateGates()
             if (blockingGate()) {
@@ -202,19 +265,19 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
                 enableGesture()
             }
         } else {
-            dlog(TAG, "Disabling gesture")
+            dlog(TAG, "Disabling gesture and stopping service")
             deactivateGates()
             disableGesture()
+            updateScreenCallback()
+            stopSelf()
         }
     }
 
     private fun updateScreenCallback() {
-        val allowScreenOff = prefs?.getAllowScreenOff(this) ?: return
+        val allowScreenOff = prefs?.getAllowScreenOff(this) ?: false
+        val needScreenCallback = enabled && (!allowScreenOff || action?.canRunWhenScreenOff() == false)
 
-        // Listen if either condition *can't* run when screen is off
-        if (
-            (!allowScreenOff || action?.canRunWhenScreenOff() == false) && !screenCallbackRegistered
-        ) {
+        if (needScreenCallback && !screenCallbackRegistered) {
             val filter =
                 IntentFilter().apply {
                     addAction(Intent.ACTION_SCREEN_ON)
@@ -223,9 +286,11 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
             dlog(TAG, "Listening to screen on/off events")
             registerReceiver(screenCallback, filter)
             screenCallbackRegistered = true
-        } else if (screenCallbackRegistered) {
+        } else if (!needScreenCallback && screenCallbackRegistered) {
             dlog(TAG, "Stopped listening to screen on/off events")
-            unregisterReceiver(screenCallback)
+            try {
+                unregisterReceiver(screenCallback)
+            } catch (_: IllegalArgumentException) {}
             screenCallbackRegistered = false
         }
     }
@@ -243,17 +308,24 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
     }
 
     override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
-        if (key == null) return
+        if (key == null || destroyed) return
         when (key) {
-            getString(R.string.pref_key_enabled) -> updateEnabled()
+            getString(R.string.pref_key_enabled) -> {
+                updateEnabled()
+                updateScreenCallback()
+            }
             getString(R.string.pref_key_sensitivity) -> updateSensitivity()
             // Action might change screen callback behavior
             getString(R.string.pref_key_action) -> {
                 updateAction()
                 updateScreenCallback()
+                updateEnabled()
             }
             getString(R.string.pref_key_haptic_intensity) -> updateHapticIntensity()
-            getString(R.string.pref_key_allow_screen_off) -> updateScreenCallback()
+            getString(R.string.pref_key_allow_screen_off) -> {
+                updateScreenCallback()
+                updateEnabled()
+            }
         }
     }
 
@@ -322,7 +394,7 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
     private val gateListener =
         object : Gate.Listener {
             override fun onGateChanged(gate: Gate) {
-                if (enabled) {
+                if (enabled && !destroyed) {
                     updateEnabled()
                 }
             }
@@ -331,7 +403,7 @@ class ColumbusService : Service(), SharedPreferences.OnSharedPreferenceChangeLis
     private val screenCallback =
         object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                if (intent == null) return
+                if (intent == null || destroyed) return
                 if (enabled) {
                     when (intent.action) {
                         Intent.ACTION_SCREEN_ON -> {

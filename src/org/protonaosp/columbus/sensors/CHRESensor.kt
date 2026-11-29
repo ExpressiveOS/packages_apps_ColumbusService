@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -11,19 +12,19 @@ import android.hardware.location.ContextHubClientCallback
 import android.hardware.location.ContextHubManager
 import android.hardware.location.NanoAppMessage
 import android.os.Handler
+import com.google.protobuf.nano.InvalidProtocolBufferNanoException
 import com.google.protobuf.nano.MessageNano
 import org.protonaosp.columbus.TAG
-import org.protonaosp.columbus.actions.*
 import org.protonaosp.columbus.dlog
 import org.protonaosp.columbus.proto.nano.ContextHubMessages
 
-private const val NANOAPP_ID = 0x476f6f676c001019L
+private const val NANOAPP_ID = COLUMBUS_NANOAPP_ID
 
 class CHRESensor(val context: Context, var sensitivity: Float, val handler: Handler) :
     ColumbusSensor() {
     private var contextHubManager: ContextHubManager? = null
     private var callback: CHRECallback? = null
-    private var isListening: Boolean = false
+    @Volatile private var isListening: Boolean = false
 
     init {
         contextHubManager =
@@ -42,8 +43,15 @@ class CHRESensor(val context: Context, var sensitivity: Float, val handler: Hand
 
             when (msg.messageType) {
                 ContextHubMessages.GESTURE_DETECTED -> {
-                    val detectedMsg =
+                    val detectedMsg = try {
                         ContextHubMessages.GestureDetected.parseFrom(msg.messageBody).gestureType
+                    } catch (e: InvalidProtocolBufferNanoException) {
+                        dlog(TAG, "Invalid CHRE gesture protobuf payload: ${e.message}")
+                        return
+                    } catch (e: Exception) {
+                        dlog(TAG, "Failed parsing CHRE gesture payload: ${e.message}")
+                        return
+                    }
                     val gestureMsg = protoGestureTypeToGesture(detectedMsg)
                     if (gestureMsg == 0) return
                     handler.post { reportGestureDetected(gestureMsg) }
@@ -60,21 +68,71 @@ class CHRESensor(val context: Context, var sensitivity: Float, val handler: Hand
             }
         }
 
+        override fun onHubReset(client: ContextHubClient) {
+            dlog(TAG, "ContextHub reset detected; restoring listening=$isListening")
+            if (this@CHRESensor.isListening()) {
+                sendRecognizerStart()
+            }
+        }
+
+        override fun onNanoAppLoaded(client: ContextHubClient, nanoAppId: Long) {
+            if (nanoAppId == NANOAPP_ID && this@CHRESensor.isListening()) {
+                dlog(TAG, "Columbus CHRE nanoapp reloaded; restarting recognizer")
+                sendRecognizerStart()
+            }
+        }
+
+        private fun sendRecognizerStart(): Boolean {
+            val msg = ContextHubMessages.RecognizerStart()
+            // Only report events to AP if gesture is halfway done
+            msg.sensitivity = sensitivity
+            return sendNanoappMsg(ContextHubMessages.RECOGNIZER_START, MessageNano.toByteArray(msg))
+        }
+
         fun setListening(listening: Boolean) {
             if (listening) {
-                val contextHubManager = contextHubManager ?: return
-                val callback = callback ?: return
-                client = contextHubManager.createClient(contextHubManager.contextHubs[0], callback)
-
-                val msg = ContextHubMessages.RecognizerStart()
-                // Only report events to AP if gesture is halfway done
-                msg.sensitivity = sensitivity
-
-                sendNanoappMsg(ContextHubMessages.RECOGNIZER_START, MessageNano.toByteArray(msg))
-                setListening(true)
+                if (this@CHRESensor.isListening() && client != null) {
+                    return
+                }
+                val manager = contextHubManager ?: return
+                val cb = callback ?: return
+                val hub = manager.contextHubs.firstOrNull()
+                if (hub == null) {
+                    dlog(TAG, "No ContextHub available for CHRESensor")
+                    this@CHRESensor.setListening(false)
+                    return
+                }
+                if (client == null) {
+                    client = try {
+                        manager.createClient(hub, cb)
+                    } catch (e: Exception) {
+                        dlog(TAG, "Failed to create ContextHubClient: ${e.message}")
+                        this@CHRESensor.setListening(false)
+                        return
+                    }
+                }
+                if (sendRecognizerStart()) {
+                    this@CHRESensor.setListening(true)
+                } else {
+                    closeClient()
+                    this@CHRESensor.setListening(false)
+                }
             } else {
-                sendNanoappMsg(ContextHubMessages.RECOGNIZER_STOP, ByteArray(0))
-                setListening(false)
+                if (client != null) {
+                    sendNanoappMsg(ContextHubMessages.RECOGNIZER_STOP, ByteArray(0))
+                    closeClient()
+                }
+                this@CHRESensor.setListening(false)
+            }
+        }
+
+        fun closeClient() {
+            try {
+                client?.close()
+            } catch (e: Exception) {
+                dlog(TAG, "Error closing ContextHubClient: ${e.message}")
+            } finally {
+                client = null
             }
         }
 
@@ -84,11 +142,20 @@ class CHRESensor(val context: Context, var sensitivity: Float, val handler: Hand
             sendNanoappMsg(ContextHubMessages.SENSITIVITY_UPDATE, MessageNano.toByteArray(msg))
         }
 
-        private fun sendNanoappMsg(msgType: Int, bytes: ByteArray) {
-            val message = NanoAppMessage.createMessageToNanoApp(NANOAPP_ID, msgType, bytes)
-            val ret = client?.sendMessageToNanoApp(message) ?: return
-            if (ret != 0) {
-                dlog(TAG, "Failed to send message of type $msgType to nanoapp: $ret")
+        private fun sendNanoappMsg(msgType: Int, bytes: ByteArray): Boolean {
+            val activeClient = client ?: return false
+            return try {
+                val message = NanoAppMessage.createMessageToNanoApp(NANOAPP_ID, msgType, bytes)
+                val ret = activeClient.sendMessageToNanoApp(message)
+                if (ret != 0) {
+                    dlog(TAG, "Failed to send message of type $msgType to nanoapp: $ret")
+                    false
+                } else {
+                    true
+                }
+            } catch (e: Exception) {
+                dlog(TAG, "Exception sending message $msgType to nanoapp: ${e.message}")
+                false
             }
         }
     }
@@ -119,6 +186,13 @@ class CHRESensor(val context: Context, var sensitivity: Float, val handler: Hand
 
     override fun updateSensitivity(sensitivity: Float) {
         this.sensitivity = sensitivity
-        callback?.updateSensitivity()
+        if (isListening) {
+            callback?.updateSensitivity()
+        }
+    }
+
+    override fun close() {
+        stopListening()
+        callback?.closeClient()
     }
 }

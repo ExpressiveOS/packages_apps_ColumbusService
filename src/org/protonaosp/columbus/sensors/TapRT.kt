@@ -27,7 +27,9 @@ open class TapRT(val context: Context, val sizeWindowNs: Long) :
     var wasPeakApproaching: Boolean = true
 
     init {
-        tflite = TfClassifier(context)
+        if (!isHeuristicMode(context)) {
+            tflite = TfClassifier(context)
+        }
         lowpassAcc.para = 1f
         lowpassGyro.para = 1f
         highpassAcc.para = 0.05f
@@ -279,7 +281,12 @@ open class TapRT(val context: Context, val sizeWindowNs: Long) :
                 if (result == TapClass.Back.ordinal) {
                     timestampsBackTap.addLast(rawLastT)
                 }
-            }
+             }
         }
+    }
+
+    fun close() {
+        tflite?.close()
+        tflite = null
     }
 }

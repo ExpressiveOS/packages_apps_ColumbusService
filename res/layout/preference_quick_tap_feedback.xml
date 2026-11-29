@@ -35,7 +35,6 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
-        android:layout_marginEnd="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -44,7 +43,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="google-sans-flex"
-            android:maxLines="2"
+            android:maxLines="3"
+            android:ellipsize="end"
             android:textAppearance="?android:attr/textAppearanceListItem"
             android:textColor="@color/settingslib_materialColorOnSurface" />
 
@@ -54,24 +54,27 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:fontFamily="google-sans-flex"
-            android:maxLines="3"
+            android:maxLines="4"
+            android:ellipsize="end"
             android:textAppearance="?android:attr/textAppearanceListItemSecondary"
             android:textColor="?android:attr/textColorSecondary" />
-    </LinearLayout>
 
-    <TextView
-        android:id="@+id/quick_tap_status_pill"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_quick_tap_status_pill"
-        android:fontFamily="google-sans-flex"
-        android:fontFeatureSettings="tnum"
-        android:gravity="center"
-        android:minHeight="32dp"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="6dp"
-        android:singleLine="true"
-        android:textAppearance="@style/TextAppearance.SettingsLib.LabelMedium"
-        android:textColor="@color/settingslib_materialColorOnSecondaryContainer"
-        android:textStyle="bold" />
+        <TextView
+            android:id="@+id/quick_tap_status_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_quick_tap_status_pill"
+            android:ellipsize="end"
+            android:fontFamily="google-sans-flex"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
+            android:maxLines="2"
+            android:minHeight="32dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
+            android:textAppearance="@style/TextAppearance.SettingsLib.LabelMedium"
+            android:textColor="@color/settingslib_materialColorOnSecondaryContainer"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>

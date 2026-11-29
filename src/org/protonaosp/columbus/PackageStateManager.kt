@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -27,14 +28,23 @@ object PackageStateManager {
     private var applicationContext: Context? = null
 
     fun onCreate(context: Context) {
-        applicationContext = context.applicationContext
-        setupReceiver()
-        registerReceiver()
+        synchronized(listenersLock) {
+            applicationContext = context.applicationContext
+            if (receiver == null) {
+                setupReceiver()
+            }
+            if (listeners.isNotEmpty()) {
+                registerReceiverLocked()
+            }
+        }
     }
 
     fun onDestroy() {
-        listeners.clear()
-        unregisterReceiver()
+        synchronized(listenersLock) {
+            if (listeners.isEmpty()) {
+                unregisterReceiverLocked()
+            }
+        }
     }
 
     private fun setupReceiver() {
@@ -42,7 +52,7 @@ object PackageStateManager {
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
                     val packageName = intent?.data?.schemeSpecificPart ?: return
-                    val uid = intent?.getIntExtra(Intent.EXTRA_UID, 0) ?: return
+                    val uid = intent.getIntExtra(Intent.EXTRA_UID, 0)
 
                     val listenersCopy: HashSet<PackageStateListener>
                     synchronized(listenersLock) { listenersCopy = HashSet(listeners) }
@@ -60,9 +70,9 @@ object PackageStateManager {
             }
     }
 
-    private fun registerReceiver() {
-        val applicationContext = applicationContext ?: return
-        val receiver = receiver ?: return
+    private fun registerReceiverLocked() {
+        val ctx = applicationContext ?: return
+        val rcv = receiver ?: return
         if (!isReceiverRegistered) {
             val intentFilter =
                 IntentFilter().apply {
@@ -71,25 +81,38 @@ object PackageStateManager {
                     addAction(Intent.ACTION_PACKAGE_REMOVED)
                     addAction(Intent.ACTION_PACKAGE_CHANGED)
                 }
-            applicationContext.registerReceiver(receiver, intentFilter)
+            ctx.registerReceiver(rcv, intentFilter)
             isReceiverRegistered = true
         }
     }
 
-    private fun unregisterReceiver() {
-        val applicationContext = applicationContext ?: return
-        val receiver = receiver ?: return
+    private fun unregisterReceiverLocked() {
+        val ctx = applicationContext ?: return
+        val rcv = receiver ?: return
         if (isReceiverRegistered) {
-            applicationContext.unregisterReceiver(receiver)
+            try {
+                ctx.unregisterReceiver(rcv)
+            } catch (_: IllegalArgumentException) {}
             isReceiverRegistered = false
         }
     }
 
     fun registerListener(listener: PackageStateListener) {
-        synchronized(listenersLock) { listeners.add(listener) }
+        synchronized(listenersLock) {
+            listeners.add(listener)
+            if (receiver == null) {
+                setupReceiver()
+            }
+            registerReceiverLocked()
+        }
     }
 
     fun unregisterListener(listener: PackageStateListener) {
-        synchronized(listenersLock) { listeners.remove(listener) }
+        synchronized(listenersLock) {
+            listeners.remove(listener)
+            if (listeners.isEmpty()) {
+                unregisterReceiverLocked()
+            }
+        }
     }
 }
