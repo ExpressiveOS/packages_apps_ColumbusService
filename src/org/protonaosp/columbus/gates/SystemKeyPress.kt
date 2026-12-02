@@ -58,7 +58,7 @@ class SystemKeyPress(context: Context, private val handler: Handler) : Gate(cont
 
     fun startListeningForKeyPress() {
         if (inputEventReceiver != null) return
-        inputMonitor = InputMonitorCompat(monitorName, 0)
+        inputMonitor = InputMonitorCompat(monitorName, 0, context)
         inputEventReceiver =
             inputMonitor!!.getInputReceiver(
                 Looper.getMainLooper(),
