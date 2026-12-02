@@ -7,7 +7,6 @@ package org.protonaosp.columbus.settings.launch
 
 import android.content.Context
 import android.view.View
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
@@ -34,7 +33,7 @@ class PickerStatusPreference(context: Context) : Preference(context) {
         super.onBindViewHolder(holder)
         holder.isDividerAllowedAbove = false
         holder.isDividerAllowedBelow = false
-        val progress = holder.findViewById(R.id.picker_status_progress) as? ProgressBar
+        val progress = holder.findViewById(R.id.picker_status_progress)
         val label = holder.findViewById(R.id.picker_status_message) as? TextView
         progress?.visibility = if (loading) View.VISIBLE else View.GONE
         label?.text = message

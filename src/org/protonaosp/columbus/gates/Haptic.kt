@@ -10,7 +10,7 @@ import android.os.Handler
 import android.os.Vibrator
 import android.os.VibratorManager
 
-class Haptic(context: Context, handler: Handler) : Gate(context, handler, 2) {
+class Haptic(context: Context, private val handler: Handler) : Gate(context, handler, 2) {
     private var vibrating: Boolean = false
     private val clearBlocking = Runnable { setBlocking(false) }
     private val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
@@ -35,7 +35,9 @@ class Haptic(context: Context, handler: Handler) : Gate(context, handler, 2) {
     }
 
     override fun onDeactivate() {
+        handler.removeCallbacks(clearBlocking)
         vm?.defaultVibrator?.removeVibratorStateListener(vibratorEventListener)
+        vibrating = false
         setBlocking(false)
     }
 }

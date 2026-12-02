@@ -23,8 +23,8 @@
         android:paddingEnd="4dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
             android:importantForAccessibility="no"
             android:src="@drawable/ic_search_24px" />
 
@@ -37,9 +37,10 @@
             android:background="@null"
             android:fontFamily="google-sans-flex"
             android:imeOptions="actionSearch"
-            android:inputType="textNoSuggestions"
+            android:inputType="text|textNoSuggestions"
+            android:maxLines="1"
             android:minHeight="48dp"
-            android:singleLine="true"
+            android:paddingVertical="8dp"
             android:textAppearance="?android:attr/textAppearanceListItem"
             android:textColor="@color/settingslib_materialColorOnSurface"
             android:textColorHint="@color/settingslib_materialColorOnSurfaceVariant" />

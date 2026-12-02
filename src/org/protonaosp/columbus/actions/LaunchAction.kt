@@ -42,7 +42,6 @@ class LaunchAction(context: Context) :
     private val launcherApps: LauncherApps?
     private val shortcutService: IShortcutService?
     private val prefs: SharedPreferences
-    private var currentUser: Int = -1
     private var isShortcutValid: Boolean = true
     private val pm: PackageManager
     private val shortcutMap = mutableMapOf<String, List<ShortcutInfo>>()
@@ -57,7 +56,6 @@ class LaunchAction(context: Context) :
         shortcutService = getShortcutService()
         prefs = context.getDePrefs()
         prefs.registerOnSharedPreferenceChangeListener(this)
-        currentUser = ActivityManager.getCurrentUser()
         populateShortcuts()
         PackageStateManager.registerListener(this)
         updateShortcutValidity()
@@ -74,21 +72,21 @@ class LaunchAction(context: Context) :
         shortcutMap.putAll(allShortcuts.groupBy { it.getPackage() })
     }
 
-    private fun getShortcutService(): IShortcutService {
-        return IShortcutService.Stub.asInterface(
-            ServiceManager.getService(Context.SHORTCUT_SERVICE)
-        )
+    private fun getShortcutService(): IShortcutService? {
+        val binder = ServiceManager.getService(Context.SHORTCUT_SERVICE) ?: return null
+        return IShortcutService.Stub.asInterface(binder)
     }
 
     private fun queryForShortcuts(packageName: String?): List<ShortcutInfo> {
         if (packageName == null) return emptyList()
         return try {
+            val service = shortcutService ?: getShortcutService() ?: return emptyList()
             val rawlist =
-                shortcutService
-                    ?.getShortcuts(
+                service
+                    .getShortcuts(
                         packageName,
                         FLAG_MATCH_DYNAMIC or FLAG_MATCH_MANIFEST,
-                        currentUser,
+                        ActivityManager.getCurrentUser(),
                     )
                     ?.getList() as? java.util.List<ShortcutInfo>
             rawlist?.toList() ?: emptyList()
@@ -182,7 +180,7 @@ class LaunchAction(context: Context) :
         val component: ComponentName = ComponentName.unflattenFromString(app) ?: return
         val packageName: String = component.packageName
         val shortcut: String = prefs.getLaunchActionAppShortcut(context) ?: app
-        val currentUserHandle = UserHandle.of(currentUser)
+        val currentUserHandle = UserHandle.of(ActivityManager.getCurrentUser())
 
         val options =
             ActivityOptions.makeBasic()

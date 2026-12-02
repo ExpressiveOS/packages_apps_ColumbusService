@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -9,17 +10,16 @@ import android.content.Context
 import android.os.Handler
 
 abstract class TransientGate(context: Context, handler: Handler) : Gate(context, handler, 2) {
-    private val resetGate =
-        object : Runnable {
-            override fun run() {
-                setBlocking(false)
-            }
-        }
+    private val resetGate = Runnable { setBlocking(false) }
     private val resetGateHandler: Handler = handler
 
     fun blockForMillis(millis: Long) {
         resetGateHandler.removeCallbacks(resetGate)
         setBlocking(true)
         resetGateHandler.postDelayed(resetGate, millis)
+    }
+
+    protected fun cancelPendingReset() {
+        resetGateHandler.removeCallbacks(resetGate)
     }
 }

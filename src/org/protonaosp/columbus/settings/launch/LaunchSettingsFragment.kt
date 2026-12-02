@@ -149,7 +149,7 @@ class LaunchSettingsFragment :
 
         updateIntro()
         showLoadingState()
-        lifecycleScope.launch { populateRadioPreferences() }
+        viewLifecycleOwner.lifecycleScope.launch { populateRadioPreferences() }
         PackageStateManager.registerListener(this)
     }
 
@@ -172,7 +172,9 @@ class LaunchSettingsFragment :
     }
 
     override fun onPackageAdded(packageName: String, uid: Int) {
-        lifecycleScope.launch { populateRadioPreferences() }
+        if (view != null) {
+            viewLifecycleOwner.lifecycleScope.launch { populateRadioPreferences() }
+        }
     }
 
     override fun onPackageRemoved(packageName: String, uid: Int) {
@@ -194,7 +196,11 @@ class LaunchSettingsFragment :
     }
 
     override fun onPackageChanged(packageName: String, uid: Int) {
-        lifecycleScope.launch { populateRadioPreferences(iconRefreshPackageName = packageName) }
+        if (view != null) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                populateRadioPreferences(iconRefreshPackageName = packageName)
+            }
+        }
     }
 
     override fun onRadioButtonClicked(emiter: SelectorWithWidgetPreference) {

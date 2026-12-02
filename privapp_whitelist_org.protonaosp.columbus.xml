@@ -3,6 +3,7 @@
   SPDX-FileCopyrightText: The Android Open Source Project
   SPDX-FileCopyrightText: The Proton AOSP Project
   SPDX-FileCopyrightText: TheParasiteProject
+  SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
   SPDX-License-Identifier: Apache-2.0
 -->
 <permissions>
@@ -11,23 +12,16 @@
         <permission name="android.permission.ACCESS_CONTEXT_HUB" />
         <permission name="android.permission.MANAGE_USERS" />
 
-        <!-- Actions -->
-        <permission name="android.permission.INTERACT_ACROSS_USERS"/>
-        <permission name="android.permission.INTERACT_ACROSS_USERS_FULL" />
-        <permission name="android.permission.INTERNAL_SYSTEM_WINDOW" />
-        <permission name="android.permission.DEVICE_POWER" />
-        <permission name="android.permission.STATUS_BAR_SERVICE" />
-        <permission name="android.permission.STATUS_BAR" />
-        <permission name="android.permission.MANAGE_USB" />
-        <permission name="android.permission.READ_PHONE_STATE" />
-        <permission name="android.permission.MODIFY_PHONE_STATE" />
-        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
-        <permission name="android.permission.MONITOR_INPUT" />
+        <!-- Actions & Gates (all signature|privileged permissions requested in AndroidManifest.xml) -->
+        <permission name="android.permission.ACCESS_CONTEXTUAL_SEARCH" />
         <permission name="android.permission.ACCESS_VIBRATOR_STATE" />
-        <permission name="android.permission.START_TASKS_FROM_RECENTS" />
+        <permission name="android.permission.INTERACT_ACROSS_USERS" />
+        <permission name="android.permission.MANAGE_USB" />
+        <permission name="android.permission.MODIFY_PHONE_STATE" />
         <permission name="android.permission.START_ACTIVITIES_FROM_BACKGROUND" />
         <permission name="android.permission.START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
-        <permission name="android.permission.START_ACTIVITY_AS_CALLER" />
-        <permission name="android.permission.ACCESS_CONTEXTUAL_SEARCH" />
+        <permission name="android.permission.START_TASKS_FROM_RECENTS" />
+        <permission name="android.permission.STATUS_BAR" />
+        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
     </privapp-permissions>
 </permissions>

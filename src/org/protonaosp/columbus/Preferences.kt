@@ -10,6 +10,7 @@ package org.protonaosp.columbus
 import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.UserHandle
@@ -50,9 +51,22 @@ fun Context.getDePrefs(): SharedPreferences {
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 }
 
+fun Context.syncColumbusService(enabled: Boolean) {
+    val serviceIntent = Intent(this, ColumbusService::class.java)
+    try {
+        if (enabled) {
+            startService(serviceIntent)
+        } else {
+            stopService(serviceIntent)
+        }
+    } catch (e: Exception) {
+        dlog(TAG, "Failed to sync ColumbusService state (enabled=$enabled): ${e.message}")
+    }
+}
+
 fun SharedPreferences.setEnabled(context: Context, enabled: Boolean) {
     val enabledKey = context.getString(R.string.pref_key_enabled)
-    edit().putBoolean(enabledKey, enabled).commit()
+    edit().putBoolean(enabledKey, enabled).apply()
 
     // Compat for 3rd party apps
     Settings.Secure.putIntForUser(
@@ -61,6 +75,7 @@ fun SharedPreferences.setEnabled(context: Context, enabled: Boolean) {
         if (enabled) 1 else 0,
         UserHandle.USER_CURRENT,
     )
+    context.syncColumbusService(enabled)
 }
 
 fun SharedPreferences.getEnabled(context: Context): Boolean {
@@ -72,7 +87,7 @@ fun SharedPreferences.getEnabled(context: Context): Boolean {
 
 fun SharedPreferences.setAction(context: Context, action: String) {
     val actionKey = context.getString(R.string.pref_key_action)
-    edit().putString(actionKey, action).commit()
+    edit().putString(actionKey, action).apply()
 
     // Compat for 3rd party apps
     Settings.Secure.putStringForUser(
@@ -107,12 +122,13 @@ fun SharedPreferences.getSensitivity(context: Context): Int {
 fun SharedPreferences.getActionName(context: Context): String {
     val actionNames = context.resources.getStringArray(R.array.action_names)
     val actionValues = context.resources.getStringArray(R.array.action_values)
-    return actionNames[actionValues.indexOf(getAction(context))]
+    val idx = actionValues.indexOf(getAction(context))
+    return actionNames.getOrElse(idx) { actionNames.firstOrNull().orEmpty() }
 }
 
 fun SharedPreferences.setLaunchActionApp(context: Context, app: String) {
     val key = context.getString(R.string.pref_key_launch_app)
-    edit().putString(key, app).commit()
+    edit().putString(key, app).apply()
 
     // Compat for 3rd party apps
     Settings.Secure.putStringForUser(
@@ -129,7 +145,7 @@ fun SharedPreferences.getLaunchActionApp(context: Context): String? {
 
 fun SharedPreferences.setLaunchActionAppShortcut(context: Context, shortcut: String) {
     val key = context.getString(R.string.pref_key_launch_app_shortcut)
-    edit().putString(key, shortcut).commit()
+    edit().putString(key, shortcut).apply()
 
     // Compat for 3rd party apps
     Settings.Secure.putStringForUser(

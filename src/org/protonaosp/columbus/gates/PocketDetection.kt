@@ -1,6 +1,7 @@
 /*
  * SPDX-FileCopyrightText: Kieron Quinn
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -18,11 +19,6 @@ import android.os.Handler
 import android.os.PowerManager
 import org.protonaosp.columbus.dlog
 
-/*
-   This one is slightly odd as a sensor listener doesn't stay running in the background to allow for asynchronous listening.
-   We therefore use a little bit of a hacky way of detecting - attach a listener on a background thread and then immediately block the main thread waiting for the event (which is almost instantaneous)
-*/
-
 class PocketDetection(context: Context, val handler: Handler) : Gate(context, handler, 2) {
 
     private val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -32,9 +28,11 @@ class PocketDetection(context: Context, val handler: Handler) : Gate(context, ha
                 refreshStatus()
             }
         }
+    private var receiverRegistered = false
+    private var sensorRegistered = false
     private var wasBlocked = false
-    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val proximitySensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
+    private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    private val proximitySensor: Sensor? = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
     private val proximityMax: Float? = proximitySensor?.maximumRange
     private val sensorListener =
         object : SensorEventCallback() {
@@ -64,43 +62,49 @@ class PocketDetection(context: Context, val handler: Handler) : Gate(context, ha
     }
 
     fun startListeningForPocket() {
-        proximitySensor?.let { sensor ->
-            sensorManager.registerListener(
-                sensorListener,
-                sensor,
-                SensorManager.SENSOR_DELAY_NORMAL,
-                handler,
-            )
+        if (sensorRegistered) return
+        val sensor = proximitySensor ?: return
+        val sm = sensorManager ?: return
+        if (sm.registerListener(sensorListener, sensor, SensorManager.SENSOR_DELAY_NORMAL, handler)) {
+            sensorRegistered = true
         }
     }
 
     fun stopListeningForPocket() {
-        proximitySensor?.let { sensorManager.unregisterListener(sensorListener) }
+        if (sensorRegistered) {
+            sensorManager?.unregisterListener(sensorListener)
+            sensorRegistered = false
+        }
         setBlocking(false)
         wasBlocked = false
     }
 
     override fun onActivate() {
-        val filter: IntentFilter =
-            IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_SCREEN_OFF)
-            }
-        context.registerReceiver(powerReceiver, filter)
-        if (proximitySensor == null) {
+        if (proximitySensor == null || sensorManager == null) {
             dlog(TAG, "Proximity sensor not available. Pocket detection disabled.")
             return
+        }
+        if (!receiverRegistered) {
+            val filter =
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                }
+            context.registerReceiver(powerReceiver, filter)
+            receiverRegistered = true
         }
         refreshStatus()
         setBlocking(false)
     }
 
     override fun onDeactivate() {
-        if (proximitySensor == null) {
-            return
-        }
         stopListeningForPocket()
-        context.unregisterReceiver(powerReceiver)
+        if (receiverRegistered) {
+            try {
+                context.unregisterReceiver(powerReceiver)
+            } catch (_: IllegalArgumentException) {}
+            receiverRegistered = false
+        }
     }
 
     companion object {

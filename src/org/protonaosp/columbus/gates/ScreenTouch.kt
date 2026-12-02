@@ -73,6 +73,7 @@ class ScreenTouch(context: Context, val handler: Handler) : Gate(context, handle
     }
 
     fun stopListeningForTouch() {
+        handler.removeCallbacks(clearBlocking)
         setBlocking(false)
         dispose()
     }
@@ -98,6 +99,8 @@ class ScreenTouch(context: Context, val handler: Handler) : Gate(context, handle
 
     override fun onDeactivate() {
         stopListeningForTouch()
-        context.unregisterReceiver(powerReceiver)
+        try {
+            context.unregisterReceiver(powerReceiver)
+        } catch (_: IllegalArgumentException) {}
     }
 }

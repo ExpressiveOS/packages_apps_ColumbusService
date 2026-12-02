@@ -31,7 +31,10 @@ class PowerState(context: Context, handler: Handler) : TransientGate(context, ha
     }
 
     override fun onDeactivate() {
-        context.unregisterReceiver(powerReceiver)
+        cancelPendingReset()
+        try {
+            context.unregisterReceiver(powerReceiver)
+        } catch (_: IllegalArgumentException) {}
         setBlocking(false)
     }
 }

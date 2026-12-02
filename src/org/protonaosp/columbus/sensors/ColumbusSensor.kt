@@ -21,4 +21,6 @@ abstract class ColumbusSensor : Sensor {
     }
 
     open fun updateSensitivity(sensitivity: Float) {}
+
+    open fun close() {}
 }

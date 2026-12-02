@@ -1,6 +1,7 @@
 /*
  * SPDX-FileCopyrightText: The Proton AOSP Project
  * SPDX-FileCopyrightText: TheParasiteProject
+ * SPDX-FileCopyrightText: 2026 The ExpressiveOS Project
  * SPDX-License-Identifier: GPL-3.0
  */
 
@@ -21,6 +22,7 @@ class FlashlightAction(context: Context) : Action(context) {
     private val torchCamId = findCamera()
     private var available = true
     private var enabled = false
+    private var callbackRegistered = false
 
     private val torchCallback =
         object : CameraManager.TorchCallback() {
@@ -40,18 +42,27 @@ class FlashlightAction(context: Context) : Action(context) {
 
     init {
         if (cm != null && torchCamId != null) {
-            cm.registerTorchCallback(torchCallback, handler)
+            try {
+                cm.registerTorchCallback(torchCallback, handler)
+                callbackRegistered = true
+            } catch (e: Exception) {
+                dlog(TAG, "Failed registering torch callback: ${e.message}")
+            }
         }
     }
 
     override fun canRun() = torchCamId != null && available
 
     override fun run() {
-        if (cm == null) return
+        val manager = cm ?: return
+        val camId = torchCamId ?: return
         try {
-            cm.setTorchMode(torchCamId!!, !enabled)
+            manager.setTorchMode(camId, !enabled)
         } catch (e: CameraAccessException) {
-            dlog(TAG, "Failed to set torch mode to $enabled ${e}")
+            dlog(TAG, "Failed to set torch mode to ${!enabled}: ${e.message}")
+            return
+        } catch (e: IllegalArgumentException) {
+            dlog(TAG, "Invalid camera id for torch mode: ${e.message}")
             return
         }
 
@@ -59,29 +70,38 @@ class FlashlightAction(context: Context) : Action(context) {
     }
 
     override fun destroy() {
-        if (cm == null) return
-        if (torchCamId != null) {
-            cm.unregisterTorchCallback(torchCallback)
+        if (callbackRegistered) {
+            try {
+                cm?.unregisterTorchCallback(torchCallback)
+            } catch (e: Exception) {
+                dlog(TAG, "Failed unregistering torch callback: ${e.message}")
+            }
+            callbackRegistered = false
         }
     }
 
     private fun findCamera(): String? {
-        if (cm == null) return null
-        for (id in cm.cameraIdList) {
-            val characteristics = cm.getCameraCharacteristics(id)
-            val flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)
-            val lensFacing = characteristics.get(CameraCharacteristics.LENS_FACING)
+        val manager = cm ?: return null
+        return try {
+            for (id in manager.cameraIdList) {
+                val characteristics = manager.getCameraCharacteristics(id)
+                val flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)
+                val lensFacing = characteristics.get(CameraCharacteristics.LENS_FACING)
 
-            if (
-                flashAvailable != null &&
-                    flashAvailable &&
-                    lensFacing != null &&
-                    lensFacing == CameraCharacteristics.LENS_FACING_BACK
-            ) {
-                return id
+                if (
+                    flashAvailable == true &&
+                        lensFacing == CameraCharacteristics.LENS_FACING_BACK
+                ) {
+                    return id
+                }
             }
+            null
+        } catch (e: CameraAccessException) {
+            dlog(TAG, "Failed enumerating cameras for flashlight: ${e.message}")
+            null
+        } catch (e: Exception) {
+            dlog(TAG, "Unexpected camera error finding flashlight: ${e.message}")
+            null
         }
-
-        return null
     }
 }
