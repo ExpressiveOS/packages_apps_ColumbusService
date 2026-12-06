@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
+import android.view.View
 import androidx.lifecycle.Lifecycle.Event.ON_CREATE
 import androidx.lifecycle.Lifecycle.Event.ON_DESTROY
 import androidx.lifecycle.Lifecycle.Event.ON_PAUSE
@@ -20,12 +21,22 @@ import androidx.lifecycle.Lifecycle.Event.ON_START
 import androidx.lifecycle.Lifecycle.Event.ON_STOP
 import androidx.lifecycle.LifecycleOwner
 import androidx.preference.PreferenceScreen
+import androidx.recyclerview.widget.RecyclerView
 import com.android.settingslib.core.lifecycle.Lifecycle
 import com.android.settingslib.preference.PreferenceFragment
 
 abstract class ObservablePreferenceFragment : PreferenceFragment(), LifecycleOwner {
 
     private val _lifecycle = Lifecycle(this)
+
+    private val idleHideScrollListener = object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            when (newState) {
+                RecyclerView.SCROLL_STATE_DRAGGING -> recyclerView.isVerticalScrollBarEnabled = true
+                RecyclerView.SCROLL_STATE_IDLE -> recyclerView.isVerticalScrollBarEnabled = false
+            }
+        }
+    }
 
     fun getSettingsLifecycle(): Lifecycle {
         return _lifecycle
@@ -53,6 +64,21 @@ abstract class ObservablePreferenceFragment : PreferenceFragment(), LifecycleOwn
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         _lifecycle.onSaveInstanceState(outState)
+    }
+
+    @CallSuper
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        listView?.apply {
+            isVerticalScrollBarEnabled = false
+            addOnScrollListener(idleHideScrollListener)
+        }
+    }
+
+    @CallSuper
+    override fun onDestroyView() {
+        listView?.removeOnScrollListener(idleHideScrollListener)
+        super.onDestroyView()
     }
 
     @CallSuper
