@@ -10,9 +10,10 @@ import android.view.View
 import android.widget.TextView
 import androidx.preference.Preference
 import androidx.preference.PreferenceViewHolder
+import com.android.settingslib.widget.GroupSectionDividerMixin
 import org.protonaosp.columbus.R
 
-class PickerStatusPreference(context: Context) : Preference(context) {
+class PickerStatusPreference(context: Context) : Preference(context), GroupSectionDividerMixin {
     private var loading: Boolean = false
     private var message: CharSequence = ""
 
